@@ -10,10 +10,21 @@ source /opt/OpenFOAM/OpenFOAM-8/etc/bashrc || exit 1
 cd "$WM_PROJECT_DIR" || exit 1
 echo "WM_OPTIONS=$WM_OPTIONS  gcc=$(gcc -dumpfullversion)  mode=$MODE  jobs=$JOBS" | tee "$LOG"
 
+# wmake helper programs (wmkdep, dirToString): OpenFOAM's top-level Allwmake builds them first; the minimal mode skips that
+# script, so build them here (without wmkdep nothing else compiles)
+(cd wmake/src && make) >> "$LOG" 2>&1
+if [ ! -x "$WM_DIR/platforms/$WM_ARCH$WM_COMPILER/wmkdep" ]; then
+    echo "WMAKE TOOLS BUILD FAILED (wmkdep missing), last log lines:"; tail -n 40 "$LOG"; exit 1
+fi
+
 if [ "$MODE" = "all" ]; then
     ./Allwmake -j"$JOBS" -q >> "$LOG" 2>&1
 else
     (cd src && ./Allwmake -j"$JOBS" -q) >> "$LOG" 2>&1
+    # stop early with the log if the core library was not built (saves hours of failing utilities)
+    if [ ! -e "$FOAM_LIBBIN/libOpenFOAM.so" ]; then
+        echo "OPENFOAM LIBRARIES BUILD FAILED, last log lines:"; tail -n 80 "$LOG"; exit 1
+    fi
     for d in \
         applications/utilities/mesh/generation/blockMesh \
         applications/utilities/mesh/manipulation/checkMesh \
