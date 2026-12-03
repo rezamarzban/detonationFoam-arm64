@@ -29,14 +29,23 @@ if [ ! -x "$WM_DIR/platforms/$WM_ARCH$WM_COMPILER/wmkdep" ]; then
     fail "WMAKE TOOLS BUILD FAILED (wmkdep missing)"
 fi
 
+# scotch: OpenFOAM's default config points at a ThirdParty directory that does not exist here, so src/parallel/decompose tries to
+# build scotchDecomp and stops with "scotch.h: No such file" (wmake -all stops at the first error, so nothing after it is built).
+# An empty SCOTCH_ARCH_PATH makes OpenFOAM skip scotchDecomp/ptscotchDecomp (the simple and hierarchical methods remain).
+cat > "$WM_PROJECT_DIR/etc/config.sh/scotch" <<'CFG'
+export SCOTCH_VERSION=scotch-none
+export SCOTCH_ARCH_PATH=
+CFG
+
 if [ "$MODE" = "all" ]; then
-    ./Allwmake -j"$JOBS" -q >> "$LOG" 2>&1
+    ./Allwmake -j"$JOBS" -q -k >> "$LOG" 2>&1
 else
-    (cd src && ./Allwmake -j"$JOBS" -q) >> "$LOG" 2>&1
+    (cd src && ./Allwmake -j"$JOBS" -q -k) >> "$LOG" 2>&1
     # stop early with the errors if a library of src was not built (saves hours of failing utilities)
     for lib in OpenFOAM fileFormats surfMesh triSurface meshTools finiteVolume lagrangian dynamicMesh \
-               genericPatchFields conversion sampling specie fluidThermophysicalModels chemistryModel \
-               fluidThermoMomentumTransportModels; do
+               genericPatchFields conversion sampling ODE specie fluidThermophysicalModels reactionThermophysicalModels \
+               chemistryModel momentumTransportModels thermophysicalTransportModels fluidThermoMomentumTransportModels \
+               psiReactionThermophysicalTransportModels combustionModels dynamicFvMesh topoChangerFvMesh fvOptions; do
         if [ ! -e "$FOAM_LIBBIN/lib$lib.so" ]; then
             fail "OPENFOAM LIBRARIES BUILD FAILED: first missing library is lib$lib.so"
         fi
