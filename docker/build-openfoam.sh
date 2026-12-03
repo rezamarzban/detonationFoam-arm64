@@ -6,6 +6,15 @@ JOBS=${1:-4}
 MODE=${2:-minimal}
 LOG=/opt/openfoam-build.log
 export USER=root
+
+fail() {   # message: print the first errors of the build log, resources, then stop
+    echo "$1"
+    echo "---- first errors in $LOG ----"
+    grep -n -m 12 -B3 -A12 -E "error:|Error [0-9]+|\*\*\* |undefined reference|cannot find -l|No such file|not found|Allwmake error|Killed|internal compiler" "$LOG" | cut -c1-300
+    echo "---- last log lines ----"; tail -n 30 "$LOG" | cut -c1-300
+    echo "---- resources ----"; df -h / | tail -n 1; free -m | head -n 2
+    exit 1
+}
 source /opt/OpenFOAM/OpenFOAM-8/etc/bashrc || exit 1
 cd "$WM_PROJECT_DIR" || exit 1
 echo "WM_OPTIONS=$WM_OPTIONS  gcc=$(gcc -dumpfullversion)  mode=$MODE  jobs=$JOBS" | tee "$LOG"
@@ -14,17 +23,21 @@ echo "WM_OPTIONS=$WM_OPTIONS  gcc=$(gcc -dumpfullversion)  mode=$MODE  jobs=$JOB
 # script, so build them here (without wmkdep nothing else compiles)
 (cd wmake/src && make) >> "$LOG" 2>&1
 if [ ! -x "$WM_DIR/platforms/$WM_ARCH$WM_COMPILER/wmkdep" ]; then
-    echo "WMAKE TOOLS BUILD FAILED (wmkdep missing), last log lines:"; tail -n 40 "$LOG"; exit 1
+    fail "WMAKE TOOLS BUILD FAILED (wmkdep missing)"
 fi
 
 if [ "$MODE" = "all" ]; then
     ./Allwmake -j"$JOBS" -q >> "$LOG" 2>&1
 else
     (cd src && ./Allwmake -j"$JOBS" -q) >> "$LOG" 2>&1
-    # stop early with the log if the core library was not built (saves hours of failing utilities)
-    if [ ! -e "$FOAM_LIBBIN/libOpenFOAM.so" ]; then
-        echo "OPENFOAM LIBRARIES BUILD FAILED, last log lines:"; tail -n 80 "$LOG"; exit 1
-    fi
+    # stop early with the errors if a library of src was not built (saves hours of failing utilities)
+    for lib in OpenFOAM fileFormats surfMesh triSurface meshTools finiteVolume lagrangian dynamicMesh \
+               genericPatchFields conversion sampling specie fluidThermophysicalModels chemistryModel \
+               fluidThermoMomentumTransportModels; do
+        if [ ! -e "$FOAM_LIBBIN/lib$lib.so" ]; then
+            fail "OPENFOAM LIBRARIES BUILD FAILED: first missing library is lib$lib.so"
+        fi
+    done
     for d in \
         applications/utilities/mesh/generation/blockMesh \
         applications/utilities/mesh/manipulation/checkMesh \
@@ -58,5 +71,5 @@ for f in "$FOAM_LIBBIN/libfiniteVolume.so" "$FOAM_LIBBIN/libOpenFOAM.so" "$FOAM_
          "$FOAM_APPBIN/blockMesh" "$FOAM_APPBIN/setFields" "$FOAM_APPBIN/decomposePar" "$FOAM_APPBIN/foamToVTK"; do
     [ -e "$f" ] || { echo "MISSING: $f"; missing=1; }
 done
-if [ "$missing" = 1 ]; then echo "OPENFOAM BUILD FAILED, last log lines:"; tail -n 60 "$LOG"; exit 1; fi
+if [ "$missing" = 1 ]; then fail "OPENFOAM BUILD FAILED (see MISSING lines above)"; fi
 echo "OpenFOAM build OK"
