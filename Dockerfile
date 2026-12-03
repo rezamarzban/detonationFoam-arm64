@@ -13,7 +13,7 @@ ARG DO_STRIP=1
 ENV LANG=C.UTF-8 USER=root FOAM_INST_DIR=/opt/OpenFOAM
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential cmake flex bison git ca-certificates curl \
+        build-essential cmake flex libfl-dev bison git ca-certificates curl \
         zlib1g-dev libreadline-dev libncurses-dev libgmp-dev libmpfr-dev \
         libopenmpi-dev openmpi-bin gdb valgrind binutils nano \
     && rm -rf /var/lib/apt/lists/*

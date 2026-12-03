@@ -19,6 +19,9 @@ source /opt/OpenFOAM/OpenFOAM-8/etc/bashrc || exit 1
 cd "$WM_PROJECT_DIR" || exit 1
 echo "WM_OPTIONS=$WM_OPTIONS  gcc=$(gcc -dumpfullversion)  mode=$MODE  jobs=$JOBS" | tee "$LOG"
 
+# the C++ flex header (surfMesh and others use "flex -+"); on Ubuntu it is in libfl-dev, not in flex
+[ -f /usr/include/FlexLexer.h ] || { echo "MISSING /usr/include/FlexLexer.h (install libfl-dev)"; exit 1; }
+
 # wmake helper programs (wmkdep, dirToString): OpenFOAM's top-level Allwmake builds them first; the minimal mode skips that
 # script, so build them here (without wmkdep nothing else compiles)
 (cd wmake/src && make) >> "$LOG" 2>&1
