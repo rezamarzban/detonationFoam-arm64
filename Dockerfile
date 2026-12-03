@@ -2,14 +2,15 @@
 #   target dev     : full image with compilers, sources and debug tools (use it to modify/rebuild solvers)
 #   target runtime : slim image with only what is needed to run (default tag :latest)
 # detonationFoam is cloned from GitHub during the build (no sources are stored in this repository).
+# Stages: openfoam (OpenFOAM-8 only, slow, cached separately) -> dev -> runtime. Changing anything about detonationFoam
+#             (scripts, ref, CACHEBUST) therefore never rebuilds OpenFOAM.
 # Build args: JOBS (parallel jobs, default 4), OPENFOAM_APPS (minimal|all), DO_STRIP (1|0),
 #             DETONATIONFOAM_REPO / DETONATIONFOAM_REF (git URL and branch or tag), CACHEBUST (any new value re-clones)
 
-FROM ubuntu:20.04 AS dev
+FROM ubuntu:20.04 AS openfoam
 ARG DEBIAN_FRONTEND=noninteractive
 ARG JOBS=4
 ARG OPENFOAM_APPS=minimal
-ARG DO_STRIP=1
 ENV LANG=C.UTF-8 USER=root FOAM_INST_DIR=/opt/OpenFOAM
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -20,12 +21,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # OpenFOAM-8 supports aarch64 natively (WM_ARCH=linuxArm64, system gcc 9, system OpenMPI)
 RUN git clone --depth 1 --branch version-8 https://github.com/OpenFOAM/OpenFOAM-8.git /opt/OpenFOAM/OpenFOAM-8
-COPY docker/build-openfoam.sh docker/build-detonationfoam.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/build-openfoam.sh /usr/local/bin/build-detonationfoam.sh \
+COPY docker/build-openfoam.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/build-openfoam.sh \
     && build-openfoam.sh "$JOBS" "$OPENFOAM_APPS" \
     && find /opt/OpenFOAM -name .git -prune -exec rm -rf {} + \
     && find /opt/OpenFOAM/OpenFOAM-8/src /opt/OpenFOAM/OpenFOAM-8/applications -type d -path "*/Make/linuxArm64GccDPInt32Opt" -prune -exec rm -rf {} + \
     && rm -rf /opt/OpenFOAM/OpenFOAM-8/tutorials /opt/OpenFOAM/OpenFOAM-8/doc /opt/OpenFOAM/OpenFOAM-8/test
+
+WORKDIR /work
+CMD ["/bin/bash"]
+
+# ---------------------------------------------------------------------------
+FROM openfoam AS dev
+ARG DO_STRIP=1
+COPY docker/build-detonationfoam.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/build-detonationfoam.sh
 
 ARG DETONATIONFOAM_REPO=https://github.com/JieSun-pku/detonationFoam.git
 ARG DETONATIONFOAM_REF=detonationFoam_V1.2_OF8

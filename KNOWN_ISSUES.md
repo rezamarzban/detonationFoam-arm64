@@ -32,3 +32,10 @@ So the same bug pattern was **not found**. This is a name comparison, not a proo
    run is long and intended for a cluster.
 7. **OpenFOAM version.** Built for OpenFOAM-8 (Foundation) only; it also links OpenFOAM's `rhoCentralFoam` BC library
    (`-lrhoCentralFoam`), which the Docker build includes.
+
+## Found by the first CI run (build record KMBO6H)
+8. **`Allwmake` is not executable upstream.** The clone has no exec bit on the scripts, so `./Allwmake` fails with
+   "Permission denied" (and, because upstream ignores errors, nothing is built). `docker/build-detonationfoam.sh` now sets the exec bit,
+   strips CRLF from `Allw*`, `Make/files`, `Make/options`, removes x86/Intel-only flags from `Make/options` (logged), and runs
+   the scripts through `bash`.
+9. **`libROUNDSchemes.so` is optional** in the post-build check (warning only); the other libraries and the solver are required.

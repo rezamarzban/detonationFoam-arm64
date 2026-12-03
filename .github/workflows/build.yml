@@ -41,6 +41,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # OpenFOAM is the slow part (1-2 h). It is built and cached on its own (registry cache), so a retry after a
+      # detonationFoam failure starts directly at the detonationFoam step.
+      - name: Build OpenFOAM stage (cached)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          target: openfoam
+          push: false
+          build-args: |
+            JOBS=${{ inputs.jobs }}
+            OPENFOAM_APPS=${{ inputs.openfoam_apps }}
+          cache-from: type=registry,ref=ghcr.io/${{ env.OWNER }}/detonationfoam:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ env.OWNER }}/detonationfoam:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
+
       - name: Build and push :dev
         uses: docker/build-push-action@v6
         with:
@@ -53,6 +68,7 @@ jobs:
             OPENFOAM_APPS=${{ inputs.openfoam_apps }}
             DETONATIONFOAM_REF=${{ inputs.detonationfoam_ref }}
             CACHEBUST=${{ github.run_id }}
+          cache-from: type=registry,ref=ghcr.io/${{ env.OWNER }}/detonationfoam:buildcache
           tags: ghcr.io/${{ env.OWNER }}/detonationfoam:dev
 
       # the dev stage is cached in the same builder, so this step only assembles the slim image
@@ -68,6 +84,7 @@ jobs:
             OPENFOAM_APPS=${{ inputs.openfoam_apps }}
             DETONATIONFOAM_REF=${{ inputs.detonationfoam_ref }}
             CACHEBUST=${{ github.run_id }}
+          cache-from: type=registry,ref=ghcr.io/${{ env.OWNER }}/detonationfoam:buildcache
           tags: ghcr.io/${{ env.OWNER }}/detonationfoam:latest
 
   smoke:

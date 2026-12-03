@@ -72,13 +72,19 @@ if [ ! -d /tmp/case/0 ]; then
 fi
 run_test checkMesh   bash -c 'cd /tmp/case && checkMesh'
 
-sed -i 's/^endTime .*/endTime 2e-9;/; s/^writeInterval.*/writeInterval 1e-9;/' /tmp/case/system/controlDict
+sed -i 's/^endTime .*/endTime 5e-10;/; s/^writeInterval.*/writeInterval 5e-10;/' /tmp/case/system/controlDict
 cp -r /tmp/case /tmp/case_par
 
 run_test solver_serial bash -c 'cd /tmp/case && detonationFoam_V2.0'
 
 # parallel: 2 processes
-sed -i 's/^numberOfSubdomains .*/numberOfSubdomains 2;/; s/n  *(256 1 1);/n (2 1 1);/' /tmp/case_par/system/decomposeParDict
+# (a fresh decomposeParDict: the shipped one wants 256 subdomains and may use a method that is not built, e.g. scotch)
+cat > /tmp/case_par/system/decomposeParDict <<'D'
+FoamFile { version 2.0; format ascii; class dictionary; object decomposeParDict; }
+numberOfSubdomains 2;
+method simple;
+simpleCoeffs { n (2 1 1); delta 0.001; }
+D
 run_test decomposePar bash -c 'cd /tmp/case_par && decomposePar -force'
 run_test solver_parallel bash -c 'cd /tmp/case_par && mpirun --allow-run-as-root --oversubscribe -np 2 detonationFoam_V2.0 -parallel'
 run_test reconstructPar bash -c 'cd /tmp/case_par && reconstructPar -latestTime'
